@@ -1,0 +1,76 @@
+# =====================================================================
+# 1. 基础常规配置
+# =====================================================================
+port: 7890          # Clash 的 HTTP 代理端口
+socks-port: 7891    # Clash 的 SOCKS5 代理端口
+mixed-port: 7893    # Clash 的混合代理端口
+allow-lan: false    # 是否允许局域网设备连接
+mode: rule          # 代理模式：rule(规则) / global(全局) / direct(直连)
+log-level: info     # 日志级别
+external-controller: 127.0.0.1:9090 # 外部控制 API，供面板使用
+secret: ""          # API 密钥
+
+# =====================================================================
+# 2. TUN 模式配置
+# =====================================================================
+tun:
+  enable: true              # 开启 TUN 模式
+  stack: system             # 堆栈使用 system 性能更佳，也可以用 gvisor
+  dns-hijack:
+    - "any:53"
+  auto-route: true          # 自动设置全局路由
+  auto-detect-interface: true
+  skip-process:
+    - naive
+    - naive.exe
+
+# =====================================================================
+# 3. DNS 配置（避免本地 NaïveProxy 转发时出现 DNS 污染）
+# =====================================================================
+dns:
+  enable: true
+  ipv6: false
+  listen: 127.0.0.1:53
+  enhanced-mode: fake-ip    # 推荐使用 fake-ip 模式
+  fake-ip-range: 198.18.0.1/16
+  default-nameserver:
+    - 223.5.5.5
+  nameserver:
+    - https://dns.puredns.cn/dns-query
+    - https://doh.pub/dns-query
+
+# =====================================================================
+# 4. 节点配置（对接你的本地 NaïveProxy 客户端）
+# =====================================================================
+proxies:
+  - name: "NaïveProxy"
+    type: socks5
+    server: 127.0.0.1
+    port: 1080
+    udp: true
+
+# =====================================================================
+# 5. 策略组配置
+# =====================================================================
+proxy-groups:
+  - name: "节点选择"
+    type: select
+    proxies:
+      - "NaïveProxy" # 必须与 proxies 中的 name 严格一致
+      - DIRECT
+
+# =====================================================================
+# 6. 分流规则
+# =====================================================================
+rules:
+  - DOMAIN,www.crayonchimp.sbs,DIRECT 
+
+  # 局域网、本地流量直接放行
+  - GEOIP,LAN,DIRECT
+
+  # 中国大陆 IP 和域名直接放行（直连）
+  - GEOSITE,cn,DIRECT
+  - GEOIP,CN,DIRECT
+
+  # 其他未命中规则的所有流量，全部走 NaïveProxy 本地入口转发出去
+  - MATCH,节点选择
